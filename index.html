@@ -1,0 +1,203 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>লেখা থেকে ভিডিও</title>
+<meta name="claude:search" content="বাংলায় লেখা থেকে অ্যানিমেশন ভিডিও বানানোর এডিটর। AI দৃশ্য সাজিয়ে দেয়, প্রিভিউতে লেখা ও আকৃতি টেনে সরানো ও বদলানো যায়, টাইমলাইনে দৃশ্য সাজিয়ে ভিডিও নামানো যায়। Text to video editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8eaf0;--card:#fff;--ink:#181a26;--line:#c3c7d6;--acc:#d9860b;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14161f;--card:#1f2230;--ink:#eceef8;--line:#3a3e54;--acc:#ffab2e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14161f;--card:#1f2230;--ink:#eceef8;--line:#3a3e54;--acc:#ffab2e}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Hind Siliguri',sans-serif}
+main{margin:auto;padding:6px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+#ai,#props{display:none}#ai.open,#props.open{display:grid}
+@media(min-width:900px){main{grid-template-columns:270px minmax(0,1fr) 250px;grid-template-areas:"ai view props" "tl tl tl"}#ai,#props{display:grid}#ai{grid-area:ai}#view{grid-area:view}#props{grid-area:props}#bottom{grid-area:tl}.phone{display:none}}
+canvas{max-width:100%;max-height:60vh;margin:auto;touch-action:none;background:#000;display:block}
+#wrap{position:relative}#tlw{overflow-x:auto;touch-action:pan-x;padding:4px 0}
+#tl{margin:0 50%;height:104px;position:relative}
+#tl button{position:absolute;height:30px;padding:0 4px;overflow:hidden;white-space:nowrap;font-size:13px}
+#tl button[aria-pressed=true]{border:2px solid var(--acc);font-weight:600}
+#head{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--acc);pointer-events:none}
+#code{font:12px monospace;width:100%;box-sizing:border-box}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;display:grid;gap:6px;align-content:start;min-width:0}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px;min-width:0}
+input[type=color]{height:36px;padding:2px}input[type=range]{padding:0;accent-color:var(--acc)}
+button{cursor:pointer}button:disabled{opacity:.4}
+.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1}
+label{display:grid;font-size:13px}p{margin:0}
+@media(orientation:landscape) and (max-height:540px){
+ main{max-width:none;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:"view tl" "view ai" "view props";grid-template-rows:auto auto 1fr;align-items:start}
+ #view{grid-area:view;padding:4px;gap:3px}#bottom{grid-area:tl;padding:4px}#ai{grid-area:ai}#props{grid-area:props}
+ #ai,#props{display:none}#ai.open,#props.open{display:grid}.row.phone{display:flex}
+ canvas{max-height:52vh}button,select{padding:3px}#msg{font-size:12px}
+}
+</style>
+<main>
+<section id="view"><canvas id="c" width="1280" height="720"></canvas>
+<div class="row"><button id="play">চালান</button><button id="undo">আগের অবস্থা</button><button id="save">ভিডিও নামান</button></div>
+<label><span id="time"></span>জগ: টেনে ধরে আগে-পিছে যান<input id="jog" type="range" min="-5" max="5" step="1" value="0"></label>
+<div class="row"><label>অনুপাত<select id="ratio"><option value="1280x720">16:9 (YouTube)</option><option value="720x1280">9:16 (Reels, Shorts)</option><option value="720x720">1:1 (বর্গ)</option><option value="720x900">4:5 (Facebook, Instagram)</option></select></label><label>রেজোলিউশন<select id="res"><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option></select></label></div>
+<div class="row phone"><button data-open="ai">AI ও কোড</button><button data-open="props">সম্পাদনা</button></div><p id="msg" role="status">টাইমলাইন টানুন, বা প্রিভিউর জিনিস ধরে সরান।</p></section>
+<section id="ai" class="open"><textarea id="q" rows="3" placeholder="কী ভিডিও চান বা কী বদলাবেন" aria-label="বর্ণনা"></textarea><button id="make">তৈরি / বদল করুন</button>
+<details><summary>কোড</summary><textarea id="code" rows="10" spellcheck="false" aria-label="কোড"></textarea><button id="apply">কোড প্রয়োগ করুন</button></details></section>
+<section id="props"></section>
+<section id="bottom"><div id="wrap"><div id="tlw"><div id="tl"></div></div><div id="head"></div></div>
+<label>টাইমলাইন জুম<input id="zoom" type="range" min="15" max="250" value="60"></label>
+<div class="row"><button data-add="scene">+ দৃশ্য</button><button data-add="text">+ লেখা</button><button data-add="circle">+ বৃত্ত</button><button data-add="rect">+ বাক্স</button><button id="addimg">+ ছবি</button><input id="file" type="file" accept="image/*" hidden></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d');
+let P={scenes:[{dur:4,bg:'#1b2150',items:[{type:'circle',x:640,y:330,size:170,color:'#ffab2e',anim:'pop'},{type:'text',text:'আমার ভিডিও',x:640,y:580,size:90,color:'#ffffff',anim:'rise'}]}]};
+let si=0,sel=null,T=1.5,raf=0,rec=false,hist=[],sample=null,dl=null;
+try{const s=JSON.parse(localStorage.getItem('p'));if(s?.scenes?.length)P=s}catch(e){}
+const say=t=>$('msg').textContent=t;
+const ready=(async()=>{if(!window.claude)return;sample=await claude.use('sample');dl=await claude.use('downloads')})();
+const total=()=>P.scenes.reduce((a,s)=>a+s.dur,0);
+const startOf=i=>P.scenes.slice(0,i).reduce((a,s)=>a+s.dur,0);
+function at(t){let i=0;while(i<P.scenes.length-1&&t>=P.scenes[i].dur){t-=P.scenes[i].dur;i++}return[i,t]}
+let IMG={};try{IMG=JSON.parse(localStorage.getItem('img'))||{}}catch(e){}
+const pics=new Map();
+function pic(id){if(!pics.has(id)){const m=new Image();m.onload=()=>draw();if(IMG[id])m.src=IMG[id];pics.set(id,m)}return pics.get(id)}
+function box(o){
+  if(o.type==='image'){const m=pic(o.img),w=o.size*(m.width/m.height||1);return[o.x-w/2,o.y-o.size/2,w,o.size]}x.font=`600 ${o.size}px "Hind Siliguri"`;const w=o.type==='text'?x.measureText(o.text).width:o.type==='rect'?o.size*2:o.size,h=o.type==='text'?o.size*1.4:o.size;return[o.x-w/2,o.y-h/2,w,h]}
+const fns=new Map();
+function compile(body){
+  if(!fns.has(body)){window.__d=null;const e=document.createElement('script');e.textContent='window.__d=function(ctx,t,W,H,D){\n'+body+'\n}';document.body.appendChild(e);e.remove();fns.set(body,window.__d)}
+  return fns.get(body);
+}
+function runCode(s,t){
+  if(!s.code)return;const f=compile(s.code);if(!f){say('এই দৃশ্যের কোডে ভুল আছে।');return}
+  x.save();try{f(x,t,...dim(),s.dur)}catch(e){say('কোড চলেনি: '+e.message)}x.restore();
+}
+const dim=()=>[P.w||1280,P.h||720];
+function draw(){
+  const[W,H]=dim(),K=(P.res||720)/720;if(c.width!==Math.round(W*K)||c.height!==Math.round(H*K)){c.width=Math.round(W*K);c.height=Math.round(H*K)}x.setTransform(K,0,0,K,0,0);
+  $('ratio').value=W+'x'+H;$('res').value=P.res||720;
+  const[i,t]=at(T),s=P.scenes[i];x.fillStyle=s.bg;x.fillRect(0,0,W,H);
+  runCode(s,t);
+  s.items.forEach((o,n)=>{
+    const k=Math.min(1,Math.max(0,(t-n*.25)/.7)),e=1-(1-k)**3,a=o.anim;
+    x.save();x.fillStyle=o.color;if(a!=='none')x.globalAlpha=e;
+    let dx=0,dy=0,z=1;
+    if(a==='rise')dy=(1-e)*80;if(a==='left')dx=(e-1)*300;if(a==='pop')z=.3+.7*e;
+    if(a==='float')dy=Math.sin(t*2+n)*18;
+    if(a==='orbit'){const r=Math.hypot(o.x-W/2,o.y-H/2),q=Math.atan2(o.y-H/2,o.x-W/2)+t;dx=W/2+r*Math.cos(q)-o.x;dy=H/2+r*Math.sin(q)-o.y}
+    x.translate(o.x+dx,o.y+dy);x.scale(z,z);
+    const[, ,w,h]=box(o);x.textAlign='center';x.textBaseline='middle';
+    if(o.type==='image'){const m=pic(o.img);if(m.width)x.drawImage(m,-w/2,-h/2,w,h)}
+    else if(o.type==='text')x.fillText(o.text,0,0);
+    else if(o.type==='rect')x.fillRect(-w/2,-h/2,w,h);
+    else{x.beginPath();x.arc(0,0,o.size/2,0,7);x.fill()}
+    x.restore();
+  });
+  if(!rec&&!raf&&s.items[sel]){x.strokeStyle='#ffab2e';x.lineWidth=5;x.setLineDash([14,8]);x.strokeRect(...box(s.items[sel]));x.setLineDash([])}
+  sync();
+}
+const store=()=>{try{localStorage.setItem('p',JSON.stringify(P))}catch(e){}};
+const snap=()=>{hist.push(JSON.stringify(P));if(hist.length>40)hist.shift()};
+function field(label,obj,key,type,opts){
+  const l=document.createElement('label');l.textContent=label;
+  const f=document.createElement(opts?'select':'input');
+  if(opts)opts.forEach(([v,n])=>f.add(new Option(n,v)));else f.type=type;
+  f.value=obj[key];let first=true;
+  f.oninput=()=>{if(first){snap();first=false}obj[key]=type==='number'?Math.max(1,+f.value||1):f.value;store();draw()};
+  f.onchange=()=>{if(key==='dur')ui()};
+  l.append(f);$('props').append(l);
+}
+function ui(){
+  si=Math.min(si,P.scenes.length-1);const s=P.scenes[si],o=s.items[sel];
+  const pps=+$('zoom').value;$('tl').replaceChildren();$('tl').style.width=total()*pps+'px';
+  const clip=(label,left,w,row,on,pick)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText=`left:${left*pps}px;width:${Math.max(6,w*pps-2)}px;top:${row*35}px`;b.setAttribute('aria-pressed',on);b.onclick=pick;$('tl').append(b)};
+  P.scenes.forEach((sc,i)=>{const a=startOf(i),go=n=>()=>{stop();si=i;sel=n;T=a+Math.min(sc.dur/2,2.5);ui()};
+    clip(`দৃশ্য ${i+1}`,a,sc.dur,0,i===si&&sel===null,go(null));
+    if(i===si)sc.items.forEach((it,n)=>{const d=Math.min(n*.25,sc.dur-.1);clip(it.type==='text'?it.text:it.type==='circle'?'বৃত্ত':it.type==='image'?'ছবি':'বাক্স',a+d,sc.dur-d,it.type==='text'?1:2,sel===n,go(n))})});
+  $('code').value=JSON.stringify(P,null,1);
+  $('props').replaceChildren();
+  if(o){
+    if(o.type==='text')field('লেখা',o,'text','text');
+    if(o.type!=='image')field('রঙ',o,'color','color');field('আকার',o,'size','number');
+    field('অ্যানিমেশন',o,'anim','',[['none','নেই'],['fade','ধীরে আসা'],['rise','নিচ থেকে'],['left','বাম থেকে'],['pop','বড় হওয়া'],['float','ভাসা'],['orbit','ঘোরা']]);
+  }else{field('পেছনের রঙ',s,'bg','color');field('দৃশ্যের সময় (সেকেন্ড)',s,'dur','number')}
+  if(!o){const l=document.createElement('label'),a=document.createElement('textarea'),b=document.createElement('button');l.textContent='এই দৃশ্যের অ্যানিমেশন কোড';a.rows=10;a.spellcheck=false;a.value=s.code||'';b.textContent='কোড চালান';b.onclick=()=>{if(rec)return;if(a.value&&!compile(a.value)){say('কোডে ভুল আছে।');return}snap();s.code=a.value;store();ui()};l.append(a);$('props').append(l,b)}
+  const d=document.createElement('button');d.textContent=o?'এটি মুছুন':'এই দৃশ্য মুছুন';d.disabled=!o&&P.scenes.length<2;
+  d.onclick=()=>{snap();o?s.items.splice(sel,1):P.scenes.splice(si,1);sel=null;T=Math.min(T,total());store();ui()};
+  $('props').append(d);draw();
+}
+function stop(){cancelAnimationFrame(raf);raf=0;$('play').textContent='চালান'}
+function play(done){
+  stop();const from=T>=total()-.1?0:T;let t0;$('play').textContent='থামান';
+  const step=now=>{t0??=now;T=Math.min(total(),from+(now-t0)/1000);draw();
+    if(T<total())raf=requestAnimationFrame(step);else{stop();done?.()}};
+  raf=requestAnimationFrame(step);
+}
+$('play').onclick=()=>{if(rec)return;if(raf){stop();si=at(T)[0];sel=null;ui()}else play()};
+function sync(){const l=T*+$('zoom').value;if(Math.abs($('tlw').scrollLeft-l)>2)$('tlw').scrollLeft=l;$('time').textContent=T.toFixed(1)+' / '+total().toFixed(1)+' সে. · '}
+function seek(t){T=Math.min(total(),Math.max(0,t));const i=at(T)[0];if(i!==si){si=i;sel=null;ui()}else draw()}
+$('tlw').onscroll=()=>{if(raf||rec)return;const z=+$('zoom').value,l=$('tlw').scrollLeft;if(Math.abs(l-T*z)>2)seek(l/z)};
+$('tlw').onpointerdown=()=>{if(!rec)stop()};
+$('zoom').oninput=()=>ui();
+let pinch=0;$('tlw').ontouchmove=e=>{if(e.touches.length<2)return;e.preventDefault();const d=Math.abs(e.touches[0].clientX-e.touches[1].clientX);if(pinch&&d){$('zoom').value=+$('zoom').value*d/pinch;ui()}pinch=d};
+$('tlw').ontouchend=()=>pinch=0;
+let jt=0;const jogStop=()=>{clearInterval(jt);jt=0;$('jog').value=0};
+const jogStep=()=>{const v=+$('jog').value;if(v&&!rec)seek(T+Math.sign(v)*[.1,.5,1,2,5][Math.abs(v)-1])};
+$('jog').oninput=()=>{if(rec)return;stop();jogStep();clearInterval(jt);jt=setInterval(jogStep,300)};
+for(const n of['pointerup','pointercancel','change','blur'])$('jog').addEventListener(n,jogStop);
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const id=b.dataset.open,on=!$(id).classList.contains('open');for(const k of['ai','props'])$(k).classList.toggle('open',on&&k===id)});
+$('apply').onclick=()=>{if(rec)return;try{const r=JSON.parse($('code').value);if(!r.scenes?.length||!r.scenes.every(q=>q.dur>0&&Array.isArray(q.items)))throw 0;stop();snap();P=r;sel=null;si=0;T=0;store();ui();say('কোড প্রয়োগ হয়েছে।')}catch(e){say('কোডে ভুল আছে, ঠিক করে আবার চেষ্টা করুন।')}};
+document.onkeydown=e=>{if(rec||e.target.closest('input,textarea,select,button,summary'))return;if(e.code==='Space'){e.preventDefault();$('play').click()}const k={ArrowLeft:-.1,ArrowRight:.1}[e.key];if(k){stop();seek(T+k)}};
+let drag=null;
+const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*dim()[0]/r.width,(e.clientY-r.top)*dim()[1]/r.height]};
+c.onpointerdown=e=>{if(rec)return;stop();si=at(T)[0];const[px,py]=pt(e),it=P.scenes[si].items;
+  sel=null;for(let i=it.length-1;i>=0;i--){const[a,b,w,h]=box(it[i]);if(px>=a&&px<=a+w&&py>=b&&py<=b+h){sel=i;snap();drag=[it[i].x-px,it[i].y-py];c.setPointerCapture(e.pointerId);break}}ui()};
+c.onpointermove=e=>{if(!drag||sel===null)return;const[px,py]=pt(e),o=P.scenes[si].items[sel];o.x=Math.round(px+drag[0]);o.y=Math.round(py+drag[1]);draw()};
+c.onpointerup=c.onpointercancel=()=>{drag=null;store()};
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{if(rec)return;stop();snap();const k=b.dataset.add;
+  if(k==='scene'){P.scenes.push({dur:4,bg:'#1b2150',items:[]});si=P.scenes.length-1;sel=null}
+  else{si=at(T)[0];const it=P.scenes[si].items;it.push({type:k,text:'নতুন লেখা',x:dim()[0]/2,y:dim()[1]/2,size:k==='text'?80:150,color:'#ffffff',anim:'fade'});sel=it.length-1}
+  T=startOf(si)+Math.min(P.scenes[si].dur/2,2.5);store();ui()});
+$('ratio').onchange=()=>{if(rec)return;stop();snap();const[W,H]=dim(),[w,h]=$('ratio').value.split('x').map(Number);P.scenes.forEach(s=>s.items.forEach(o=>{o.x=Math.round(o.x*w/W);o.y=Math.round(o.y*h/H)}));P.w=w;P.h=h;store();ui()};
+$('res').onchange=()=>{if(rec)return;stop();snap();P.res=+$('res').value;store();ui()};
+$('addimg').onclick=()=>{if(!rec)$('file').click()};
+$('file').onchange=()=>{
+  const f=$('file').files[0];$('file').value='';if(!f)return;
+  const rd=new FileReader();rd.onload=()=>{const m=new Image();
+    m.onerror=()=>say('এই ছবিটি খোলা যায়নি।');
+    m.onload=()=>{const k=Math.min(1,1280/Math.max(m.width,m.height)),v=document.createElement('canvas');v.width=m.width*k;v.height=m.height*k;v.getContext('2d').drawImage(m,0,0,v.width,v.height);
+      const id='i'+Date.now();IMG[id]=v.toDataURL('image/png');
+      if(IMG[id].length>700000)IMG[id]=v.toDataURL('image/webp',.85);
+      stop();snap();si=at(T)[0];const it=P.scenes[si].items;it.push({type:'image',img:id,x:dim()[0]/2,y:dim()[1]/2,size:400,color:'#ffffff',anim:'fade'});sel=it.length-1;T=startOf(si)+Math.min(P.scenes[si].dur/2,2.5);store();
+      try{localStorage.setItem('img',JSON.stringify(IMG))}catch(e){say('ছবিটি বড়, পেজ বন্ধ করলে থাকবে না।')}
+      ui()};
+    m.src=rd.result};rd.readAsDataURL(f);
+};
+$('undo').onclick=()=>{if(rec||!hist.length)return;stop();P=JSON.parse(hist.pop());sel=null;T=Math.min(T,total());si=at(T)[0];store();ui()};
+$('make').onclick=async()=>{
+  const q=$('q').value.trim();if(!q){say('আগে নির্দেশ লিখুন।');return}
+  $('make').disabled=true;say('AI দৃশ্য সাজাচ্ছে…');await ready;
+  try{
+    if(!sample)throw Error('এখানে AI পাওয়া যাচ্ছে না');
+    const r=await sample.json(`You design an animated video on a ${dim()[0]}x${dim()[1]} canvas (the code receives these as W,H). Each scene has "code": the BODY of a JavaScript function (ctx,t,W,H,D) that draws that scene's animation (characters, objects, motion) from the request on a 2D canvas; t is seconds within the scene, D its length. Deterministic from t, only ctx and Math, no unbounded loops, no DOM or network, under 60 lines, and do not draw titles in code: put text in items so the user can edit it. Return JSON only: {"scenes":[{"dur":seconds,"bg":"#rrggbb","code":"...","items":[{"type":"text"|"circle"|"rect","text":"for text","x":center,"y":center,"size":px (font size, diameter, or rect height with width 2x),"color":"#rrggbb","anim":"none"|"fade"|"rise"|"left"|"pop"|"float"|"orbit"}]}]}. Items draw in order; orbit circles around the canvas center. Keep text short and inside the frame, in the language of the request.
+Current project (edit it if the request is a change, else replace): ${JSON.stringify(P)}
+Make at most 3 scenes unless asked. Request: ${q}`,{cache:false,modelTier:'complex'});
+    if(!r?.scenes?.length)throw Error('ফলাফল ঠিক আসেনি');
+    r.scenes.forEach(s=>{s.code=String(s.code||'');s.dur=Math.max(1,+s.dur||4);s.items=(s.items||[]).map(o=>({...o,text:String(o.text??''),x:+o.x||640,y:+o.y||360,size:+o.size||80}))});
+    r.scenes.forEach((s,i)=>{const old=(P.scenes[i]?.items||[]).filter(o=>o.type==='image');s.items=s.items.filter(o=>o.type!=='image').concat(old)});
+    r.w=P.w;r.h=P.h;r.res=P.res;stop();snap();P=r;si=0;sel=null;T=0;store();ui();say('তৈরি হয়েছে। ভুল থাকলে চাপ দিয়ে ঠিক করুন।');play();
+  }catch(e){say('হয়নি: '+(e.message||'অজানা সমস্যা'))}
+  $('make').disabled=false;
+};
+$('save').onclick=async()=>{
+  await ready;if(rec)return;
+  if(!window.MediaRecorder){say('এই ব্রাউজারে ভিডিও নামানো যাচ্ছে না।');return}
+  try{
+    const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    stop();rec=true;sel=null;T=0;ui();say('রেকর্ড হচ্ছে, পেজটি খোলা রাখুন।');
+    const m=new MediaRecorder(c.captureStream(30),{mimeType:type,videoBitsPerSecond:(P.res||720)>720?8e6:5e6}),parts=[];
+    m.ondataavailable=e=>parts.push(e.data);const end=new Promise(r=>m.onstop=r);
+    m.start();await new Promise(r=>play(r));m.stop();await end;
+    const name='video.'+(type.includes('mp4')?'mp4':'webm'),data=new Blob(parts,{type});if(dl)await dl.save({filename:name,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=name;a.click()}say('ভিডিও নামানো হয়েছে।');
+  }catch(e){say('ভিডিও নামানো হয়নি।')}
+  rec=false;
+};
+document.fonts.ready.then(draw);ui();
+</script>
